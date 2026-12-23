@@ -1,414 +1,143 @@
 pragma ComponentBehavior: Bound
 
-import Quickshell
-import Quickshell.Io
-
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Controls
-
 import Qt.labs.folderlistmodel
-
 import qs.Settings
-import qs.Modules.SettingsMenu.SettingsViews.Components
+import qs.Services
 import qs.Components
-import qs.Components.Plus
 import qs.Components.Styled
+import qs.Modules.SettingsMenu.SettingsViews.Components
+import "../../../Helpers/Paths.js" as Paths
 
-Rectangle {
+SettingsPage {
     id: root
-
     required property string name
+    title: name
+    description: "Choose your wallpaper and how it changes. Image-based theme generation lives in Themes."
 
-    anchors.fill: parent
-    color: Qt.lighter(Colors.surface, Colors.lighter)
-
-    property string wallpaperDirectory
-    property string wallpaperTransition
-    property int wallpaperTransitionDuration
-
-    Component.onCompleted: {
-        root.wallpaperDirectory = Settings.register({
-            name: 'wallpaperDirectory',
-            value: '/home',
-            category: 'wallpaper'
-        }).value;
-        root.wallpaperTransition = Settings.register({
-            name: 'wallpaperTransition',
-            value: 'fade',
-            category: 'wallpaper'
-        }).value;
-        root.wallpaperTransitionDuration = Settings.register({
-            name: 'wallpaperTransitionDuration',
-            value: 5,
-            category: 'wallpaper'
-        }).value;
-    }
-
-    Connections {
-        target: Settings
-        function onSettingsChanged() {
-            const s = Settings.settings;
-            const dir = s.find(x => x.name === 'wallpaperDirectory');
-            if (dir)
-                root.wallpaperDirectory = dir.value;
-            const transition = s.find(x => x.name === 'wallpaperTransition');
-            if (transition)
-                root.wallpaperTransition = transition.value;
-            const duration = s.find(x => x.name === 'wallpaperTransitionDuration');
-            if (duration)
-                root.wallpaperTransitionDuration = duration.value;
-        }
-    }
-
-    function setWallpaper(imagePath) {
-        Quickshell.execDetached(["awww", "img", imagePath, "--transition-type", root.wallpaperTransition, "--transition-duration", root.wallpaperTransitionDuration.toString()]);
+    SystemFolderDialog {
+        id: folderDialog
+        title: "Select wallpaper folder"
+        initialPath: WallpaperService.directory
+        onPathSelected: path => WallpaperService.setDirectory(path)
     }
 
     FolderListModel {
         id: folderModel
-        folder: root.wallpaperDirectory ? "file://" + root.wallpaperDirectory : ""
-        nameFilters: ["*.jpg", "*.jpeg", "*.png", "*.bmp", "*.gif", "*.JPG", "*.JPEG", "*.PNG"]
+        folder: Paths.toFileUrl(WallpaperService.directory)
+        nameFilters: ["*.jpg", "*.jpeg", "*.png", "*.bmp", "*.gif", "*.webp", "*.JPG", "*.JPEG", "*.PNG", "*.WEBP"]
         showDirs: false
     }
 
-    ColumnLayout {
-        anchors.fill: parent
-        anchors.margins: Styles.marginSm
-        spacing: Styles.marginMd
+    SettingsSection {
+        title: "Wallpaper folder"
+        description: "Browse with your system file picker, or enter an absolute path."
 
-        SettingsViewTitle {
-            id: viewTitle
-            title: root.name
+        SettingsTextField {
+            id: directoryField
+            Layout.fillWidth: true
+            text: WallpaperService.directory
+            selectByMouse: true
+            placeholderText: "/path/to/wallpapers"
+            onAccepted: WallpaperService.setDirectory(text)
         }
 
-        Rectangle {
-            id: wallpaperDirectorySection
+        RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: 120
-            color: Colors.surface
-            radius: Styles.radiusSm
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: Styles.marginMd
-                spacing: Styles.marginSm
-
-                TextStyled {
-                    text: "Wallpaper Directory"
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: Styles.marginSm
-
-                    TextFieldStyled {
-                        id: directoryField
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 35
-                        text: root.wallpaperDirectory
-                        placeholderText: "Enter wallpaper directory path..."
-                    }
-
-                    ButtonStyled {
-                        text: "Apply"
-                        onClicked: {
-                            if (directoryField.text) {
-                                Settings.change({
-                                    name: 'wallpaperDirectory',
-                                    value: directoryField.text
-                                });
-                            }
-                        }
-                    }
-                }
+            SettingsButton {
+                text: "Browse…"
+                enabled: !folderDialog.busy
+                onClicked: folderDialog.open()
+            }
+            SettingsButton {
+                text: "Apply path"
+                enabled: directoryField.text.trim().length > 0
+                onClicked: WallpaperService.setDirectory(directoryField.text)
             }
         }
+    }
 
-        Rectangle {
-            id: transitionsSection
+    GeneratedView {
+        Layout.fillWidth: true
+        // The directory has a purpose-built editor above.
+        category: "wallpaper"
+        excludedNames: ["wallpaperDirectory"]
+    }
 
-            Layout.fillWidth: true
-            Layout.preferredHeight: things.implicitHeight + Styles.marginMd
-            color: Colors.surface
-            radius: Styles.radiusSm
+    TextStyled {
+        Layout.fillWidth: true
+        visible: text.length > 0
+        text: folderDialog.error || WallpaperService.status
+        wrapMode: Text.WordWrap
+        font.pointSize: Styles.textSm
+    }
 
-            Flow {
-                id: things
-                anchors.fill: parent
-                anchors.margins: Styles.marginSm
-                spacing: Styles.marginMd
-
-                ColumnLayout {
-                    // Layout.fillWidth: true
-                    spacing: Styles.marginSm
-
-                    TextStyled {
-                        text: "Transition Type"
-                    }
-
-                    ComboBoxStyled {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 30
-                        model: ["fade", "wipe", "grow", "outer", "center", "simple"]
-                        Component.onCompleted: currentIndex = model.indexOf(root.wallpaperTransition)
-
-                        onCurrentTextChanged: {
-                            if (currentText) {
-                                Settings.change({
-                                    name: 'wallpaperTransition',
-                                    value: currentText,
-                                    category: 'wallpaper'
-                                });
-                            }
-                        }
-                    }
-                }
-
-                ColumnLayout {
-                    Layout.preferredWidth: 150
-                    spacing: Styles.marginSm
-
-                    TextStyled {
-                        text: "Duration"
-                    }
-
-                    RowLayout {
-                        spacing: Styles.marginSm
-
-                        TextFieldStyled {
-                            id: durationField
-                            Layout.preferredWidth: 60
-                            text: root.wallpaperTransitionDuration
-                            validator: IntValidator {
-                                bottom: 1
-                                top: 10
-                            }
-                        }
-
-                        ButtonStyled {
-                            text: "Set"
-                            Layout.preferredHeight: 30
-                            onClicked: {
-                                var duration = parseInt(durationField.text);
-                                if (duration >= 1 && duration <= 10) {
-                                    Settings.change({
-                                        name: 'wallpaperTransitionDuration',
-                                        value: duration,
-                                        category: 'wallpaper'
-                                    });
-                                }
-                            }
-                        }
-                    }
-                }
-
-                ColumnLayout {
-                    spacing: Styles.marginSm
-
-                    TextStyled {
-                        text: "Contrast"
-                    }
-
-                    ComboBoxStyled {
-                        id: matugenContrast
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 30
-                        model: ["-1", "0", "1"]
-                        currentIndex: 1
-                    }
-                }
-
-                ColumnLayout {
-                    spacing: Styles.marginSm
-
-                    TextStyled {
-                        text: "Dominant Color"
-                    }
-
-                    ComboBoxStyled {
-                        id: matugenDominantColor
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 30
-                        model: ["0", "1", "2", "3", "4"]
-                        currentIndex: 1
-                    }
-                }
-
-                ColumnLayout {
-                    spacing: Styles.marginSm
-
-                    TextStyled {
-                        text: "Resize"
-                    }
-
-                    ComboBoxStyled {
-                        id: matugenResize
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 30
-                        model: ['nearest', 'triangle', 'catmull-rom', 'gaussian', 'lanczos3']
-                        currentIndex: 1
-                    }
-                }
-
-                ColumnLayout {
-                    spacing: Styles.marginSm
-
-                    TextStyled {
-                        text: "Type"
-                    }
-
-                    ComboBoxStyled {
-                        id: matugenType
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 30
-                        Layout.preferredWidth: 250
-                        model: ['scheme-content', 'scheme-expressive', 'scheme-fidelity', 'scheme-fruit-salad', 'scheme-monochrome', 'scheme-neutral', 'scheme-rainbow', 'scheme-tonal-spot', 'scheme-vibrant']
-                        currentIndex: 7
-                    }
-                }
-
-                ColumnLayout {
-
-                    Layout.preferredWidth: 50
-                    spacing: Styles.marginSm
-
-                    TextStyled {
-                        Layout.fillWidth: true
-                        text: "DarkMode"
-                    }
-
-                    SwitchStyled {
-                        id: matugenDarkmode
-                        Layout.fillWidth: true
-                        checked: true
-                    }
-                }
-            }
-        }
+    SettingsSection {
+        title: "Available wallpapers"
+        description: "Select an image to apply it."
 
         TextStyled {
-            text: "Available Wallpapers"
+            Layout.fillWidth: true
+            visible: folderModel.count === 0
+            text: "No images found. Choose a folder containing wallpapers."
+            wrapMode: Text.WordWrap
+            color: Colors.onSurfaceVariant
         }
 
-        Rectangle {
-            id: wallpaperSelectionSection
+        GridLayout {
+            id: grid
             Layout.fillWidth: true
-            Layout.fillHeight: true
-            color: Colors.surface
-            radius: Styles.radiusSm
-            ScrollView {
-                anchors.fill: parent
-                anchors.margins: Styles.marginSm
-                contentWidth: availableWidth
-                GridLayoutPlus {
-                    columns: Math.floor(parent.width / 500)
-                    columnSpacing: Styles.marginSm
-                    rowSpacing: Styles.marginSm
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    model: folderModel
-                    delegate: Rectangle {
-                        id: wallpaperItem
+            columns: Math.max(1, Math.floor(width / (Styles.marginLg * 10)))
+            columnSpacing: Styles.marginSm
+            rowSpacing: Styles.marginSm
 
-                        required property string fileName
-                        required property url fileUrl
-                        required property int index
+            Repeater {
+                model: folderModel
+                delegate: Rectangle {
+                    id: wallpaperItem
+                    required property string fileName
+                    required property url fileUrl
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Styles.marginLg * 7
+                    Layout.preferredWidth: Styles.marginLg * 10
+                    radius: Styles.radiusSm
+                    color: Colors.surface
+                    clip: true
 
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 300
-                        color: Qt.lighter(Colors.surface, Colors.lighter)
-                        radius: Styles.radiusSm
-
-                        Image {
+                    Image {
+                        anchors.fill: parent
+                        source: wallpaperItem.fileUrl
+                        sourceSize.width: Math.ceil(wallpaperItem.width * 2)
+                        sourceSize.height: Math.ceil(wallpaperItem.height * 2)
+                        fillMode: Image.PreserveAspectCrop
+                        asynchronous: true
+                        LoadingIndicator {
+                            anchors.centerIn: parent
+                            visible: parent.status === Image.Loading
+                        }
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: !WallpaperService.busy
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: WallpaperService.apply(Paths.toLocalPath(wallpaperItem.fileUrl))
+                    }
+                    Rectangle {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        height: caption.implicitHeight + Styles.marginSm * 2
+                        color: Colors.background
+                        TextStyled {
+                            id: caption
                             anchors.fill: parent
-                            source: wallpaperItem.fileUrl
-                            fillMode: Image.PreserveAspectCrop
-                            asynchronous: true
-                            cache: true
-                            LoadingIndicator {
-                                anchors.centerIn: parent
-                                visible: parent.status === Image.Loading
-                            }
-                            ButtonStyled {
-                                anchors.bottom: parent.bottom
-                                anchors.right: parent.right
-                                anchors.margins: Styles.marginSm
-                                radius: height / 2
-                                text: Icons.colors
-                                z: 2
-                                onClicked: {
-                                    matugenProcess.path = wallpaperItem.fileUrl.toString().replace("file://", "");
-                                    matugenProcess.running = true;
-                                }
-                            }
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    var path = wallpaperItem.fileUrl.toString().replace("file://", "");
-                                    root.setWallpaper(path);
-                                }
-                            }
+                            anchors.margins: Styles.marginSm
+                            text: wallpaperItem.fileName
+                            font.pointSize: Styles.textSm
                         }
                     }
                 }
-            }
-
-            ColumnLayout {
-                id: noWallpaperPlaceholder
-                anchors.centerIn: parent
-                visible: folderModel.count === 0
-                spacing: Styles.marginSm
-
-                TextStyled {
-                    text: root.wallpaperDirectory ? "No wallpapers found" : "Select a directory"
-                    font.pointSize: Styles.textLg
-                    Layout.alignment: Qt.AlignHCenter
-                }
-
-                TextStyled {
-                    text: root.wallpaperDirectory ? "Check if the directory contains image files" : "Click 'Browse' or enter a path above"
-                    font.pointSize: Styles.textSm
-                    opacity: 0.7
-                    Layout.alignment: Qt.AlignHCenter
-                }
-            }
-        }
-    }
-
-    Process {
-        id: zenityProcess
-        running: false
-        command: ["zenity", "--file-selection", "--directory", "--title=Select Wallpaper Directory"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                var path = this.text.trim();
-                if (path) {
-                    directoryField.text = path;
-                }
-            }
-        }
-    }
-
-    Process {
-        id: matugenProcess
-        command: ['bash', '-c', 'matugen image ' + path + ' -m ' + mode + ' --contrast ' + contrast + ' --type ' + type + ' -r ' + resize + ' --source-color-index ' + dominantColor]
-
-        property string path
-        property string mode: matugenDarkmode.checked ? 'dark' : 'light'
-        property string contrast: matugenContrast.currentText
-        property string type: matugenType.currentText
-        property string resize: matugenResize.currentText
-        property string dominantColor: matugenDominantColor.currentText
-
-        onExited: (exitCode, exitStatus) => {
-            if (exitCode === 0 && path) {
-                Settings.change({
-                    name: 'currentTheme',
-                    value: 'matugen.json'
-                });
-                Colors.reloadTheme();
-                Colors.refreshThemes();
             }
         }
     }

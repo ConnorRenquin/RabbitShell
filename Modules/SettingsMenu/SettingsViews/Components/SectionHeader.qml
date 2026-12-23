@@ -19,6 +19,7 @@ ColumnLayout {
     TextStyled {
         Layout.fillWidth: true
         text: sectionHeader.title
+        wrapMode: Text.WordWrap
         font.pointSize: Styles.textMd
     }
 
@@ -26,6 +27,7 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: sectionHeader.subtitle.length > 0
         text: sectionHeader.subtitle
+        wrapMode: Text.WordWrap
         color: Colors.onSurfaceVariant
         font.pointSize: Styles.textSm
     }

@@ -1,303 +1,263 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
-
-import Quickshell
-import Quickshell.Io
-
+import QtQuick.Controls as Controls
 import qs.Components
 import qs.Components.Styled
 import qs.Settings
+import qs.Services
 import qs.Modules.SettingsMenu.SettingsViews.Components
 
-Rectangle {
+SettingsPage {
     id: root
-
     required property string name
+    title: name
+    description: "Manage color themes, generate a palette from an image, or fine-tune individual colors."
+    property bool advancedExpanded: false
+    property bool generationExpanded: false
+    property string sourceImage: ""
+    property var eyedropperTarget: null
 
-    anchors.fill: parent
-    color: Colors.surface
-
-    property bool showStyles: true
-
-    function isValidColor(color) {
-        return color.match(/^#[0-9A-Fa-f]{6}$/) !== null;
-    }
-
-    ConfirmationDialog {
-        id: deleteDialog
-        title: "Delete current theme?"
-        warning: "This action can't be undone."
-        onAccepted: {
-            var themePath = Colors.directory + Settings.get('currentTheme').value;
-            Quickshell.execDetached(['bash', '-c', 'rm "$XDG_CONFIG_HOME/quickshell/Settings/' + themePath + '"']);
-            if (Colors.availableThemes.length > 1) {
-                var newTheme = Colors.availableThemes.find(t => t !== Colors.currentTheme);
-                if (newTheme) {
-                    Settings.change({name: 'currentTheme', value: newTheme});
-                }
-            }
-            Colors.refreshThemes();
-        }
-    }
-    TextFieldDialog {
-        id: renameDialog
-        title: "Rename"
-        currentText: Colors.currentTheme.replace('.json', '')
-        onAccepted: {
-            var newName = currentText.trim();
-            if (newName && newName !== Colors.currentTheme.replace('.json', '')) {
-                if (!newName.endsWith('.json')) {
-                    newName += '.json';
-                }
-                var oldPath = '$XDG_CONFIG_HOME/quickshell/Settings/' + Colors.directory + Colors.currentTheme;
-                var newPath = '$XDG_CONFIG_HOME/quickshell/Settings/' + Colors.directory + newName;
-                Quickshell.execDetached(['bash', '-c', 'mv "' + oldPath + '" "' + newPath + '"']);
-                Settings.change({name: 'currentTheme', value: newName});
-                Colors.refreshThemes();
-            }
-        }
-    }
-    TextFieldDialog {
-        id: createDialog
-        title: "Create New Theme"
-        placeholderText: "Enter new theme name"
-        onAccepted: {
-            var newName = currentText.trim();
-            if (newName) {
-                if (!newName.endsWith('.json')) {
-                    newName += '.json';
-                }
-                copyProcess.destName = newName;
-                copyProcess.command = ['bash', '-c', 'cp "$XDG_CONFIG_HOME/quickshell/Settings/' + Colors.directory + Colors.currentTheme + '" "$XDG_CONFIG_HOME/quickshell/Settings/' + Colors.directory + newName + '"'];
-                copyProcess.running = true;
-                currentText.text = "";
-            }
-        }
-    }
-    ColorPickerDialog {
-        id: colorPickerDialog
-        property var targetTextField: null
-        onAccepted: (hexColor) => {
-            if (targetTextField) {
-                targetTextField.text = hexColor;
-            }
+    onAdvancedExpandedChanged: {
+        if (!advancedExpanded) {
+            eyedropperTarget = null;
+            colorPicker.targetTextField = null;
+            colorPicker.visible = false;
         }
     }
 
-    Process {
-        id: copyProcess
-        property string destName: ""
-        function onExited(exitCode) {
-            if (exitCode === 0) {
-                Settings.change({name: 'currentTheme', value: copyProcess.destName});
-            } else {
-                console.log("Theme copy failed with exit code:", exitCode);
-            }
-            Colors.refreshThemes();
+    Connections {
+        target: ThemeService
+        function onColorPicked(color) {
+            if (root.eyedropperTarget)
+                root.eyedropperTarget.text = color;
+            root.eyedropperTarget = null;
         }
     }
 
-    Process {
-        id: hyprpickerProcess
-        property var targetTextField: null
-        command: ["hyprpicker", "-n", "-f", "hex"]
-        running: false
-
-        stdout: StdioCollector {
-            onStreamFinished: {
-                var pickedColor = text.trim();
-                if (hyprpickerProcess.targetTextField && root.isValidColor(pickedColor)) {
-                    hyprpickerProcess.targetTextField.text = pickedColor;
-                } else if (pickedColor.length > 0) {
-                    console.log("hyprpicker returned an invalid color:", pickedColor);
-                }
-            }
-        }
-
-        function onExited(exitCode) {
-            if (exitCode !== 0) {
-                console.log("hyprpicker failed with exit code:", exitCode);
-            }
-            targetTextField = null;
-        }
+    function isValidColor(value) {
+        return /^#[0-9A-Fa-f]{6}$/.test(value);
     }
 
-    ColumnLayout {
-        id: appearanceSettings
-        anchors.fill: parent
-        anchors.margins: Styles.marginSm
-        spacing: Styles.marginSm
+    SystemFileDialog {
+        id: imageDialog
+        title: "Choose an image for theme generation"
+        initialPath: WallpaperService.directory
+        nameFilters: ["Images (*.png *.jpg *.jpeg *.webp *.bmp *.gif *.PNG *.JPG *.JPEG *.WEBP)", "All files (*)"]
+        onPathSelected: path => root.sourceImage = path
+    }
 
-        SettingsViewTitle {
-            title: root.name
-        }
+    SettingsSection {
+        title: "Current theme"
+        description: "Changes apply throughout the shell."
 
         ColorPalette {
             Layout.fillWidth: true
-            Layout.preferredHeight: 50
+            Layout.preferredHeight: Styles.marginLg * 2
         }
 
-        RowLayout {
-            id: topBar
+        ComboBoxStyled {
             Layout.fillWidth: true
-            Layout.maximumHeight: 40
+            enabled: !ThemeService.busy
+            model: Colors.availableThemes
+            currentIndex: Colors.availableThemes.indexOf(Colors.currentTheme)
+            onActivated: index => Settings.change({ name: "currentTheme", value: Colors.availableThemes[index] })
+        }
+
+        SettingsTextField {
+            id: themeName
+            Layout.fillWidth: true
+            placeholderText: "Name for a duplicate or renamed theme"
+            selectByMouse: true
+        }
+
+        Flow {
+            Layout.fillWidth: true
             spacing: Styles.marginSm
-
-            ComboBoxStyled {
-                id: themeComboBox
-                model: Colors.availableThemes
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                currentIndex: Colors.availableThemes.indexOf(Colors.currentTheme)
-                onActivated: Settings.change({name: 'currentTheme', value: model[currentIndex]})
+            SettingsButton {
+                text: "Duplicate"
+                enabled: !ThemeService.busy && themeName.text.trim().length > 0
+                onClicked: ThemeService.duplicate(themeName.text)
             }
-
-            ButtonStyled {
-                text: "+"
-                onClicked: createDialog.visible = true
+            SettingsButton {
+                text: "Rename"
+                enabled: !ThemeService.busy && themeName.text.trim().length > 0
+                onClicked: ThemeService.rename(themeName.text)
             }
-
-            ButtonStyled {
-                text: ""
-                enabled: Colors.availableThemes.length > 1
-                onClicked: deleteDialog.visible = true
+            SettingsButton {
+                text: "Delete…"
+                enabled: !ThemeService.busy && Colors.availableThemes.length > 1
+                onClicked: deleteDialog.open()
             }
-
-            ButtonStyled {
-                text: ""
-                onClicked: renameDialog.visible = true
-            }
-
-            ButtonStyled {
-                text: ""
-                onClicked: Quickshell.execDetached(['bash', '-c', 'xdg-open $XDG_CONFIG_HOME/quickshell/Settings/.data/colors'])
+            SettingsButton {
+                text: "Open theme folder"
+                onClicked: ThemeService.openDirectory()
             }
         }
+    }
 
-        ScrollView {
-            id: view
-            Layout.fillHeight: true
+    SettingsSection {
+        title: "Generate from an image"
+        description: "Generate and apply a Matugen color theme without changing your wallpaper."
+
+        TextStyled {
             Layout.fillWidth: true
-            contentWidth: availableWidth
-            clip: true
+            text: root.sourceImage || "No image selected."
+            wrapMode: Text.WrapAnywhere
+            font.pointSize: Styles.textSm
+        }
+        Flow {
+            Layout.fillWidth: true
+            spacing: Styles.marginSm
+            SettingsButton {
+                text: "Choose image…"
+                enabled: !ThemeService.busy && !imageDialog.busy
+                onClicked: imageDialog.open()
+            }
+            SettingsButton {
+                text: ThemeService.busy ? "Working…" : "Generate theme"
+                enabled: !ThemeService.busy && root.sourceImage.length > 0
+                onClicked: ThemeService.generate(root.sourceImage)
+            }
+            SettingsButton {
+                text: root.generationExpanded ? "Hide generation options" : "Generation options"
+                onClicked: root.generationExpanded = !root.generationExpanded
+            }
+        }
+    }
 
-            ColumnLayout {
-                width: view.width
-                spacing: Styles.marginSm
+    GeneratedView {
+        Layout.fillWidth: true
+        visible: root.generationExpanded
+        enabled: !ThemeService.busy
+        category: "generation"
+    }
 
-                GeneratedView {
-                    category: 'colors'
+    TextStyled {
+        Layout.fillWidth: true
+        visible: text.length > 0
+        text: imageDialog.error || ThemeService.status
+        wrapMode: Text.WordWrap
+        font.pointSize: Styles.textSm
+    }
+
+    GeneratedView {
+        Layout.fillWidth: true
+        category: "colors"
+    }
+
+    SettingsButton {
+        text: root.advancedExpanded ? "Hide advanced color editor" : "Advanced: edit individual colors"
+        onClicked: root.advancedExpanded = !root.advancedExpanded
+    }
+
+    // Do not instantiate dozens of editors until requested.
+    Loader {
+        Layout.fillWidth: true
+        active: root.advancedExpanded
+        visible: active
+        sourceComponent: SettingsSection {
+            title: "Individual colors"
+            description: "Edit a hex value or select its swatch to open the color picker."
+
+            Repeater {
+                model: Object.keys(Colors.userColors)
+                delegate: ColumnLayout {
+                    id: colorEntry
+                    required property string modelData
                     Layout.fillWidth: true
-                    Layout.preferredHeight: implicitHeight
-                }
+                    spacing: Styles.marginSm
 
-                Repeater {
-                    model: Object.keys(Colors.userColors).filter(key => ![
-                        'onPrimaryContainer', 'inversePrimary',
-                        'onSecondaryContainer',
-                        'onTertiaryContainer',
-                        'onSurfaceVariant',
-                        'shadow', 'scrim'
-                    ].includes(key))
-                    delegate: Rectangle {
-                        id: colorEntry
-
-                        required property string modelData
-                        required property int index
-
-                        color: Colors.surface
+                    TextStyled {
+                        text: colorEntry.modelData
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 100
-                        radius: Styles.radiusSm
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Styles.marginSm
 
-                        ColumnLayout {
-                            anchors.fill: parent
-                            anchors.margins: Styles.marginSm
-
-                            TextStyled {
-                                id: colorName
-                                text: colorEntry.modelData
-                            }
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                Layout.fillHeight: true
-
-                                Rectangle {
-                                    id: colorPreview
-                                    Layout.preferredWidth: 40
-                                    Layout.fillHeight: true
-                                    color: root.isValidColor(colorTextField?.text) ? colorTextField.text : Colors.userColors[colorEntry.modelData] || "#000000"
-                                    radius: Styles.radiusSm
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            colorPickerDialog.targetTextField = colorTextField;
-                                            colorPickerDialog.title = "Select " + colorEntry.modelData + " Color";
-                                            colorPickerDialog.initialColor = colorPreview.color;
-                                            colorPickerDialog.visible = true;
-                                        }
-                                    }
-                                }
-
-                                Rectangle {
-                                    id: validationIndicator
-                                    Layout.preferredWidth: 10
-                                    Layout.fillHeight: true
-                                    radius: Styles.radiusSm
-                                    color: root.isValidColor(colorTextField.text) ? Colors.primary : Colors.error
-                                }
-
-                                TextFieldStyled {
-                                    id: colorTextField
-
-                                    Layout.fillWidth: true
-                                    Component.onCompleted: text = Colors.userColors[colorEntry.modelData] || ""
-
-                                    Connections {
-                                        target: Colors
-                                        function onUserColorsChanged() {
-                                            colorTextField.text = Colors.userColors[colorEntry.modelData] || "";
-                                        }
-                                    }
-                                }
-
-                                ButtonStyled {
-                                    id: hyprpickerButton
-                                    text: Icons.eyeDropper
-                                    enabled: !hyprpickerProcess.running
-                                    onClicked: {
-                                        hyprpickerProcess.targetTextField = colorTextField;
-                                        hyprpickerProcess.running = true;
-                                    }
-                                }
-
-                                ButtonStyled {
-                                    id: applyButton
-                                    text: "Apply"
-                                    enabled: root.isValidColor(colorTextField.text)
-                                    onClicked: {
-                                        var newColors = Object.assign({}, Colors.userColors);
-                                        newColors[colorEntry.modelData] = colorTextField.text;
-                                        Colors.userColors = newColors;
-                                    }
-                                }
-
-                                ButtonStyled {
-                                    id: resetButton
-                                    text: "Reset"
-                                    onClicked: colorTextField.text = Colors.userColors[colorEntry.modelData]
+                        Rectangle {
+                            Layout.preferredWidth: Styles.marginLg
+                            Layout.preferredHeight: Styles.marginLg
+                            radius: Styles.radiusSm
+                            color: root.isValidColor(colorField.text) ? colorField.text : Colors.userColors[colorEntry.modelData]
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    colorPicker.targetTextField = colorField;
+                                    colorPicker.title = "Select " + colorEntry.modelData;
+                                    colorPicker.initialColor = parent.color;
+                                    colorPicker.visible = true;
                                 }
                             }
+                        }
+
+                        SettingsTextField {
+                            id: colorField
+                            Layout.fillWidth: true
+                            enabled: !ThemeService.busy
+                            text: Colors.userColors[colorEntry.modelData] || ""
+                            selectByMouse: true
+                            validator: RegularExpressionValidator { regularExpression: /#[0-9A-Fa-f]{6}/ }
+                            Connections {
+                                target: Colors
+                                function onUserColorsChanged() {
+                                    colorField.text = Colors.userColors[colorEntry.modelData] || "";
+                                }
+                            }
+                        }
+                        SettingsButton {
+                            text: Icons.eyeDropper
+                            enabled: !ThemeService.busy
+                            onClicked: {
+                                root.eyedropperTarget = colorField;
+                                ThemeService.pickColor();
+                            }
+                        }
+                        SettingsButton {
+                            text: "Apply"
+                            enabled: !ThemeService.busy && root.isValidColor(colorField.text)
+                            onClicked: {
+                                const colors = Object.assign({}, Colors.userColors);
+                                colors[colorEntry.modelData] = colorField.text;
+                                Colors.userColors = colors;
+                            }
+                        }
+                        SettingsButton {
+                            text: "Reset"
+                            onClicked: colorField.text = Colors.userColors[colorEntry.modelData]
                         }
                     }
                 }
             }
         }
+    }
+
+    ColorPickerDialog {
+        id: colorPicker
+        parent: root
+        width: Math.min(500, root.width - Styles.marginMd)
+        property var targetTextField: null
+        onAccepted: hexColor => {
+            if (targetTextField)
+                targetTextField.text = hexColor;
+        }
+    }
+
+    // Controls dialogs stay over the viewport instead of scrolling with content.
+    Controls.Dialog {
+        id: deleteDialog
+        parent: Controls.Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        width: Math.min(Styles.marginLg * 15, root.width - Styles.marginMd)
+        title: "Delete " + Colors.currentTheme + "?"
+        standardButtons: Controls.Dialog.Ok | Controls.Dialog.Cancel
+        contentItem: TextStyled {
+            text: "This action cannot be undone."
+        }
+        onAccepted: ThemeService.removeCurrent()
     }
 }

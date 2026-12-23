@@ -35,6 +35,45 @@ the modules in `shell.qml` and have the rest of it work. Don't like a thing? Rem
 - This file contains the defaulted keybinds.
 - You can test it out before hand by running `quickshell` in your terminal
 
+# Settings
+
+Settings are grouped into Personalization, Shell, System, and Help. Existing
+preference keys and saved values are retained. Wallpaper selection and transitions
+live under **Wallpaper**; image-based palette generation and advanced color editing
+live under **Themes**. Use Tab to move between controls and Ctrl+Tab / Ctrl+Shift+Tab
+to move between pages.
+
+Folder and image browsing run a small Quickshell helper using Qt's
+`xdgdesktopportal` platform integration. The desktop portal selects the picker
+backend (for example KDE), respecting your portal configuration rather than the
+main shell's Qt theme. The Qt portal plugin and a working file-chooser portal
+backend must be installed. No global platform-theme or portal preferences are
+overridden, and the main shell does not need to restart to use the helper.
+
+Implementation:
+- `Settings/Settings.qml`: registration, values, and persistence.
+- `Settings/SettingsCatalog.js`: labels, sections, categories, ranges, and new defaults.
+- `Modules/SettingsMenu/SettingsViews/Components`: shared page layouts and editors.
+- `Services/ThemeService.qml`, `WallpaperService.qml`, and `DisplayConfig.qml`:
+  asynchronous system operations, status, and display rollback.
+
+Run the isolated settings checks with:
+
+```sh
+python3 TestScripts/test-settings.py
+```
+
+These require Python 3 and Quickshell. They use a temporary config and stub system
+commands, covering preference restoration, special-character filenames, async theme
+operations, display-config preservation/backups, and all pages at two window sizes.
+They do not apply changes to your running desktop.
+
+Manual checks on your desktop:
+- Browse for a wallpaper folder and a theme source image; verify the expected
+  system picker appears, cancellation changes nothing, and Settings stays open.
+- Apply a wallpaper and generate a theme with `awww` and Matugen installed.
+- Preview a display change and check both keeping it and the 15-second rollback.
+
 # Dependenies
 - `ttf-roboto-mono-nerd` or another nerd font. You can configure this in the settings menu. 
 

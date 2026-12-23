@@ -29,7 +29,7 @@ Singleton {
         defaultFontFamily = Settings.register({
             name: 'fontFamily',
             value: 'JetBrainsMono Nerd Font Mono Propo',
-            options: ['RobotoMono Nerd Font Propo', 'Agave Nerd Font Propo', 'JetBrainsMono Nerd Font Mono', 'SpaceMono Nerd Font Propo', 'Terminuss Nerd Font Mono'],
+            options: ['RobotoMono Nerd Font Propo', 'Agave Nerd Font Propo', 'JetBrainsMono Nerd Font Mono Propo', 'JetBrainsMono Nerd Font Mono', 'SpaceMono Nerd Font Propo', 'Terminuss Nerd Font Mono'],
             category: 'appearance'
         }).value;
         radiusSm = Settings.register({

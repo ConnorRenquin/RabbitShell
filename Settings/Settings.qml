@@ -7,6 +7,7 @@ import Quickshell.Io
 import qs.Components
 import qs.Components.Plus
 import qs.Settings.Models
+import "SettingsCatalog.js" as Catalog
 
 Singleton {
     id: root
@@ -14,6 +15,7 @@ Singleton {
 
     function init() {
         console.log('Settings -----------------------------------------');
+        Catalog.definitions.forEach(setting => register(setting));
         register({
             name: 'clipboardLimit',
             value: 500
@@ -91,7 +93,7 @@ Singleton {
         const existing = settings.find(s => s.name === setting.name)
         if (existing) return existing
 
-        const entry = {
+        const entry = Object.assign({
             name:         setting.name,
             defaultValue: setting.value ?? null,
             value:        root.savedValues.hasOwnProperty(setting.name)
@@ -100,7 +102,14 @@ Singleton {
             category:     setting.category ?? 'misc',
             type:         typeof setting.value,
             options:      setting.options ?? null,
-        }
+            label:        toDisplayName(setting.name),
+            description:  "",
+            section:      "General",
+            unit:         "",
+            order:        100,
+            minimum:      -Infinity,
+            maximum:      Infinity
+        }, Catalog.metadata[setting.name] ?? {})
         settings = [...settings, entry]
         return entry
     }
@@ -120,7 +129,8 @@ Singleton {
     }
 
     function getCategory(category) {
-        return settings.filter(s => s.category === category)
+        return settings.filter(s => s.category === category || (category === "behavior" && s.category === "misc"))
+            .sort((a, b) => a.order - b.order || a.label.localeCompare(b.label))
     }
 
     function toDisplayName(name) {

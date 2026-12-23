@@ -21,13 +21,13 @@ Rectangle {
     required property string name
 
     anchors.fill: parent
-    color: Qt.lighter(Colors.surface, Colors.lighter)
+    color: Colors.surface
 
     property double viewScale: 0.1
     property var selectedMonitorIndex: 0
     property list<MonitorInfo> monitors: HyprctlMonitors.monitors
-    property string statusText: ""
-    property bool monitorConfigLoaded: false
+    readonly property string statusText: DisplayConfig.status
+    readonly property bool monitorConfigLoaded: DisplayConfig.loaded
     property bool edgeSnapEnabled: true
     property int snapThreshold: 120
     property bool verticalSnapGuideVisible: false
@@ -63,13 +63,12 @@ Rectangle {
         if (!monitor)
             return 2;
         var scales = ["0.5", "0.75", "1.0", "1.25", "1.5", "2.0"];
-        var value = Number(monitor.scale).toFixed(1);
-        return Math.max(0, scales.indexOf(value));
+        return scales.findIndex(scale => Math.abs(Number(scale) - Number(monitor.scale)) < 0.001);
     }
 
     function applySavedMonitorSettings() {
-        HyprlandSettings.applyMonitorSettingsToList(root.monitors);
-        Qt.callLater(root.centerDisplayCanvas);
+        DisplayConfig.applySaved(root.monitors);
+        Qt.callLater(root.fitDisplays);
     }
 
     function monitorBounds() {
@@ -120,7 +119,20 @@ Rectangle {
         var contentCenterX = displayCanvas.contentWidth / 2 + logicalCenterX * root.viewScale;
         var contentCenterY = displayCanvas.contentHeight / 2 + logicalCenterY * root.viewScale;
         displayCanvas.contentItem.contentX = Math.max(0, contentCenterX - displayCanvas.width / 2);
-        displayCanvas.contentItem.contentY = Math.max(0, contentCenterY - displayCanvas.height / 2);
+        const viewportHeight = Math.max(1, displayCanvas.height - zoomButtons.height - Styles.marginMd);
+        displayCanvas.contentItem.contentY = Math.max(0, contentCenterY - viewportHeight / 2);
+    }
+
+    function fitDisplays() {
+        const bounds = monitorBounds();
+        if (!bounds || displayPlacer.width <= 0 || displayPlacer.height <= 0)
+            return;
+        const availableWidth = Math.max(1, displayPlacer.width - Styles.marginMd * 2);
+        const availableHeight = Math.max(1, displayPlacer.height - zoomButtons.height - Styles.marginMd * 2);
+        root.viewScale = Math.max(0.01, Math.min(0.5,
+            availableWidth / Math.max(1, bounds.maxX - bounds.minX),
+            availableHeight / Math.max(1, bounds.maxY - bounds.minY)));
+        Qt.callLater(root.centerDisplayCanvas);
     }
 
     function snapValue(value, candidates, threshold) {
@@ -321,13 +333,11 @@ Rectangle {
         };
     }
 
-    function writeMonitorConfigCommand(path, content) {
-        return "mkdir -p \"" + HyprlandSettings.homePath + "/.config/hypr\"\nif [ -f \"" + path + "\" ]; then cp -f \"" + path + "\" \"" + path + ".bak\"; fi\ncat > \"" + path + "\" <<'QSMONITOREOF'\n" + content + "QSMONITOREOF\n";
-    }
-
     Component.onCompleted: {
         HyprctlMonitors.loadMonitors();
-        Qt.callLater(root.centerDisplayCanvas);
+        if (DisplayConfig.loaded)
+            root.applySavedMonitorSettings();
+        Qt.callLater(root.fitDisplays);
     }
 
     Connections {
@@ -338,83 +348,45 @@ Rectangle {
             if (root.monitorConfigLoaded)
                 root.applySavedMonitorSettings();
             else
-                Qt.callLater(root.centerDisplayCanvas);
+                Qt.callLater(root.fitDisplays);
         }
     }
 
-    FileView {
-        id: monitorConfigFile
-        path: HyprlandSettings.monitorConfigUrl
-        blockLoading: false
-
-        onLoaded: {
-            HyprlandSettings.loadMonitorsFromText(text());
-            root.monitorConfigLoaded = true;
+    Connections {
+        target: DisplayConfig
+        function onConfigLoaded() {
             root.applySavedMonitorSettings();
-            root.statusText = "Loaded " + HyprlandSettings.monitorConfigPath;
-        }
-
-        onLoadFailed: {
-            root.monitorConfigLoaded = false;
-            HyprlandSettings.monitorItems = [];
-            root.statusText = "No existing monitor config found; using live Hyprland state.";
         }
     }
 
-    Process {
-        id: writeMonitorConfig
-        running: false
-        function onExited(exitCode) {
-            if (exitCode === 0) {
-                monitorConfigFile.setText(root.pendingMonitorConfigContent);
-                root.statusText = "Saved " + HyprlandSettings.monitorConfigPath;
-            } else {
-                root.statusText = "Failed to save " + HyprlandSettings.monitorConfigPath + " (exit code " + exitCode + ")";
-            }
-        }
-    }
-
-    property string pendingMonitorConfigContent: ""
-
-    ConfirmationDialog {
+    Dialog {
         id: saveDialog
-        onVisibleChanged: {
-            remainingTime = totalTime;
-            hideTimer.restart();
-            if (saveDialog.visible) {
-                HyprctlMonitors.applyAllMonitors(root.monitors);
-            } else {
-                hideTimer.stop();
-            }
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        width: Math.min(Styles.marginLg * 15, root.width - Styles.marginMd)
+        closePolicy: Popup.NoAutoClose
+        standardButtons: Dialog.Yes | Dialog.No
+        title: "Keep this display configuration?"
+        contentItem: TextStyled {
+            text: `Reverting in ${DisplayConfig.remainingTime} seconds`
+            wrapMode: Text.WordWrap
         }
-
-        property int totalTime: 15
-        property int remainingTime: totalTime
-
-        title: "Apply new Configuration?"
-        body: `Reverting in ${remainingTime} second${remainingTime !== 1 ? "s" : ""}`
-
-        onAccepted: {
-            hideTimer.stop();
-            root.pendingMonitorConfigContent = HyprlandSettings.generateMonitorConfigContent(root.monitors);
-            writeMonitorConfig.command = ["bash", "-c", root.writeMonitorConfigCommand(HyprlandSettings.monitorConfigPath, root.pendingMonitorConfigContent)];
-            writeMonitorConfig.running = true;
+        onAccepted: DisplayConfig.save(root.monitors)
+        onRejected: DisplayConfig.revert()
+        Component.onCompleted: {
+            if (DisplayConfig.previewActive)
+                open();
         }
+    }
 
-        onCanceled: Quickshell.execDetached(["bash", "-c", "hyprctl reload"])
-
-        Timer {
-            id: hideTimer
-            interval: 1000
-            repeat: true
-            onTriggered: {
-                saveDialog.remainingTime--;
-                if (saveDialog.remainingTime <= 0) {
-                    stop();
-                    saveDialog.visible = false;
-                    Quickshell.execDetached(["bash", "-c", "hyprctl reload"]);
-                }
-            }
+    Connections {
+        target: DisplayConfig
+        function onPreviewActiveChanged() {
+            if (DisplayConfig.previewActive)
+                saveDialog.open();
+            else
+                saveDialog.close();
         }
     }
 
@@ -422,26 +394,32 @@ Rectangle {
         id: rootLayout
 
         anchors.fill: parent
-        anchors.margins: Styles.marginSm
+        anchors.margins: Styles.marginMd
         spacing: Styles.marginSm
         SettingsViewTitle {
             id: viewTitle
             title: root.name
         }
 
-        RowLayout {
+        GridLayout {
             id: mainContent
 
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: Styles.marginSm
+            columns: width < Styles.marginLg * 20 ? 1 : 2
+            columnSpacing: Styles.marginSm
+            rowSpacing: Styles.marginSm
 
             Rectangle {
                 id: displayPlacer
+                objectName: "display-layout-canvas"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                color: Qt.lighter(Colors.surface, Colors.lighter)
+                Layout.preferredHeight: mainContent.columns === 1 ? Styles.marginLg * 7 : -1
+                color: Colors.background
                 clip: true
+                onWidthChanged: Qt.callLater(root.fitDisplays)
+                onHeightChanged: Qt.callLater(root.fitDisplays)
 
                 ScrollView {
                     id: displayCanvas
@@ -537,6 +515,8 @@ Rectangle {
                             width: parseInt(modelData.width) * root.viewScale
                             height: parseInt(modelData.height) * root.viewScale
                             color: Colors.surface
+                            border.width: monitorPositionCard.index === root.selectedMonitorIndex ? 2 : 1
+                            border.color: monitorPositionCard.index === root.selectedMonitorIndex ? Colors.primary : Colors.outlineVariant
                             radius: Styles.radiusSm
 
                             Binding {
@@ -613,16 +593,6 @@ Rectangle {
                     }
                 }
 
-                TextStyled {
-                    anchors.left: parent.left
-                    anchors.bottom: parent.bottom
-                    anchors.margins: Styles.marginMd
-                    text: root.statusText
-                    visible: root.statusText.length > 0
-                    font.pointSize: Styles.textSm
-                    opacity: 0.75
-                }
-
                 RowLayout {
                     id: zoomButtons
                     anchors.right: parent.right
@@ -630,38 +600,34 @@ Rectangle {
                     anchors.margins: Styles.marginMd
                     spacing: Styles.marginSm
 
-                    ButtonStyled {
+                    SettingsButton {
                         id: hidePanel
                         text: "󰮫"
                         onClicked: rightPanel.visible = !rightPanel.visible
                     }
 
-                    ButtonStyled {
-                        text: "󰊠"
-                        onClicked: root.centerDisplayCanvas()
+                    SettingsButton {
+                        text: "Fit"
+                        onClicked: root.fitDisplays()
                     }
 
-                    ButtonStyled {
+                    SettingsButton {
                         text: "-"
                         onClicked: {
-                            if (root.viewScale > 0.05) {
-                                root.viewScale -= 0.05;
-                                Qt.callLater(root.centerDisplayCanvas);
-                            }
+                            root.viewScale = Math.max(0.01, root.viewScale / 1.25);
+                            Qt.callLater(root.centerDisplayCanvas);
                         }
                     }
 
                     TextStyled {
-                        text: `${Math.round(root.viewScale * 1000)}%`
+                        text: `${Math.round(root.viewScale * 100)}%`
                     }
 
-                    ButtonStyled {
+                    SettingsButton {
                         text: "+"
                         onClicked: {
-                            if (root.viewScale < 0.5) {
-                                root.viewScale += 0.05;
-                                Qt.callLater(root.centerDisplayCanvas);
-                            }
+                            root.viewScale = Math.min(0.5, root.viewScale * 1.25);
+                            Qt.callLater(root.centerDisplayCanvas);
                         }
                     }
                 }
@@ -669,18 +635,22 @@ Rectangle {
 
             Rectangle {
                 id: rightPanel
+                objectName: "display-properties-panel"
                 Layout.preferredWidth: 340
+                Layout.fillWidth: mainContent.columns === 1
                 Layout.fillHeight: true
-                color: Colors.surface
+                Layout.preferredHeight: mainContent.columns === 1 ? Styles.marginLg * 11 : -1
+                color: Colors.background
                 radius: Styles.radiusSm
 
                 ScrollView {
+                    id: propertiesScroll
                     anchors.fill: parent
+                    anchors.margins: Styles.marginSm
                     contentWidth: availableWidth
 
                     ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: Styles.marginSm
+                        width: propertiesScroll.availableWidth
                         spacing: Styles.marginSm
 
                         RowLayout {
@@ -732,8 +702,12 @@ Rectangle {
                                 text: "Enabled"
                             }
                             SwitchStyled {
-                                checked: !root.monitors[root.selectedMonitorIndex]?.disabled ?? false
-                                onToggled: root.monitors[root.selectedMonitorIndex].disabled = !checked
+                                    enabled: root.selectedMonitor() !== null
+                                    checked: root.selectedMonitor() ? !root.selectedMonitor().disabled : false
+                                    onToggled: {
+                                        if (root.selectedMonitor())
+                                            root.selectedMonitor().disabled = !checked;
+                                    }
                             }
                         }
 
@@ -788,7 +762,7 @@ Rectangle {
                                     if (match) {
                                         root.monitors[root.selectedMonitorIndex].width = parseInt(match[1]);
                                         root.monitors[root.selectedMonitorIndex].height = parseInt(match[2]);
-                                        root.monitors[root.selectedMonitorIndex].refreshRate = Math.round(parseFloat(match[3]));
+                                    root.monitors[root.selectedMonitorIndex].refreshRate = parseFloat(match[3]);
                                     }
                                 }
                             }
@@ -882,15 +856,12 @@ Rectangle {
                             }
                         }
 
-                        Item {
-                            Layout.fillHeight: true
-                        }
-
                         RowLayout {
                             ButtonStyled {
                                 id: saveButton
                                 text: Icons.save
-                                onClicked: saveDialog.visible = true
+                                enabled: !DisplayConfig.saving && root.monitors.length > 0
+                                onClicked: DisplayConfig.preview(root.monitors)
                                 Layout.fillWidth: true
                             }
 
@@ -899,15 +870,23 @@ Rectangle {
                                 Layout.fillWidth: true
                                 text: Icons.reset
                                 onClicked: {
-                                    monitorConfigFile.reload();
-                                    HyprctlMonitors.loadMonitors();
-                                    Quickshell.execDetached(["bash", "-c", "hyprctl reload"]);
+                                    DisplayConfig.reload();
+                                    DisplayConfig.revert();
                                 }
                             }
                         }
                     }
                 }
             }
+        }
+
+        TextStyled {
+            Layout.fillWidth: true
+            text: root.statusText
+            visible: text.length > 0
+            wrapMode: Text.WordWrap
+            font.pointSize: Styles.textSm
+            color: Colors.onSurfaceVariant
         }
     }
 }

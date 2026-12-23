@@ -1,90 +1,35 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
-
-import qs.Components
-import qs.Components.Plus
 import qs.Components.Styled
-import qs.Settings
-import qs.Helpers
 import qs.Modules.SettingsMenu.SettingsViews.Components
 import qs.Services
+import qs.Settings
 
-Rectangle {
+SettingsPage {
     id: root
-
     required property string name
+    title: name
+    description: "System information."
 
-    color: theme.background
+    Component.onCompleted: System.loadSystemInfo()
 
-    Themer { id: theme }
-
-    Utils {
-        id: utils
-    }
-
-    Component.onCompleted: {
-        System.loadSystemInfo();
-    }
-
-    ColumnLayoutPlus {
-        anchors.fill: parent
-        anchors.margins: Styles.marginSm
-
-        SettingsViewTitle {
-            title: root.name
-        }
-
-        ColumnLayout {
-            id: infoGrid
-
-            component InformationGroup: ColumnLayout {
-                id: informationGroup
-                property string title
-                property string info
-                Layout.fillWidth: true
-                TextStyled {
-                    text: informationGroup.title
-                    font.pointSize: Styles.textLg
-                }
-                TextStyled {
-                    text: informationGroup.info
-                }
-
+    SettingsSection {
+        title: "This computer"
+        Repeater {
+            model: [
+                { label: "Host", value: [System.systemInfo?.hostName, System.systemInfo?.hostModel].filter(Boolean).join(" — ") },
+                { label: "OS", value: System.systemInfo?.os || "" },
+                { label: "Kernel", value: System.systemInfo?.kernel || "" },
+                { label: "CPU", value: System.systemInfo?.cpu || "" },
+                { label: "Packages", value: String(System.systemInfo?.packages ?? "") }
+            ]
+            delegate: SectionHeader {
+                required property var modelData
+                title: modelData.label
+                subtitle: modelData.value
             }
-
-            InformationGroup {
-                title: "Host"
-                info: System.systemInfo?.hostName + " — " + (System.systemInfo?.hostModel || "")
-            }
-
-            InformationGroup {
-                title: "OS"
-                info: System.systemInfo?.os || ""
-            }
-
-            InformationGroup {
-                title: "Kernel"
-                info: System.systemInfo?.kernel || ""
-            }
-
-            InformationGroup {
-                title: "CPU"
-                info: System.systemInfo?.cpu || ""
-            }
-
-            InformationGroup {
-                title: "Packages"
-                info: System.systemInfo?.packages || ""
-            }
-        }
-
-        Item {
-            Layout.fillHeight: true
-        }
-
-        ColorPalette {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 50
         }
     }
 }

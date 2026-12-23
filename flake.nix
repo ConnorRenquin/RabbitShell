@@ -46,7 +46,6 @@
             quickshell
             matugen
             awww
-            pkgs.zenity
             pkgs.satty
             pkgs.mpv
             pkgs.fastfetch

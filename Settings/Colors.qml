@@ -3,9 +3,11 @@ pragma Singleton
 import Quickshell
 import Quickshell.Io
 import QtQuick
+import Qt.labs.folderlistmodel
 
 import qs.Components
 import qs.Components.Plus
+import "../Helpers/Paths.js" as Paths
 
 
 Singleton {
@@ -27,8 +29,14 @@ Singleton {
         }
     }
     readonly property string directory: '.data/colors/'
+    readonly property string themeDirectoryPath: Paths.toLocalPath(Qt.resolvedUrl(root.directory))
     readonly property string themePath: directory + currentTheme
-    property list<string> availableThemes: []
+    readonly property list<string> availableThemes: {
+        const names = [];
+        for (let i = 0; i < themeFiles.count; i++)
+            names.push(themeFiles.get(i, "fileName"));
+        return names.sort();
+    }
     property bool isLoadingTheme: false
 
     property var userColors: {
@@ -139,7 +147,8 @@ Singleton {
     }
 
     function refreshThemes() {
-        listFiles.running = true;
+        themeFiles.folder = "";
+        Qt.callLater(() => themeFiles.folder = Qt.resolvedUrl(root.directory));
     }
 
     function reloadTheme() {
@@ -153,13 +162,9 @@ Singleton {
         }
     }
 
-    onCurrentThemeChanged: {
-        persistantData.reload();
-    }
-
     FileViewPlus {
         id: persistantData
-        path: Qt.resolvedUrl(root.themePath)
+        path: root.themeDirectoryPath + root.currentTheme
         defaultValue: root.userColors
 
         onDataLoaded: parsed => {
@@ -170,12 +175,11 @@ Singleton {
         }
     }
 
-    Process {
-        id: listFiles
-        command: ['bash', '-c', `ls  $HOME/.config/quickshell/Settings/${root.directory}`]
-        running: true
-        stdout: StdioCollector {
-            onStreamFinished: root.availableThemes = text.trim().split(/\s+/)
-        }
+    FolderListModel {
+        id: themeFiles
+        folder: Qt.resolvedUrl(root.directory)
+        nameFilters: ["*.json"]
+        showDirs: false
+        showDotAndDotDot: false
     }
 }

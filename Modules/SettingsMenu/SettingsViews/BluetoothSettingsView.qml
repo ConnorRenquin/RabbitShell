@@ -16,12 +16,13 @@ import qs.Helpers
 import qs.Components.Plus
 import qs.Components.Styled
 
-Rectangle {
+SettingsPage {
     id: root
 
     required property string name
 
-    color: "transparent"
+    title: name
+    description: `${root.adapterCount} adapter${root.adapterCount === 1 ? "" : "s"} • ${root.activeDeviceCount} device${root.activeDeviceCount === 1 ? "" : "s"}${root.blockedDeviceCount > 0 ? ` • ${root.blockedDeviceCount} blocked` : ""}`
 
     Themer {
         id: theme
@@ -198,26 +199,18 @@ Rectangle {
         }
     }
 
-    ScrollView {
-        anchors.fill: parent
-        contentWidth: availableWidth
-
-        RowLayout {
-            anchors.top: parent.top
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.margins: Styles.marginSm
-            spacing: Styles.marginMd
+        GridLayout {
+            Layout.fillWidth: true
+            columns: width < Styles.marginLg * 24 ? 1 : 2
+            columnSpacing: Styles.marginMd
+            rowSpacing: Styles.marginMd
             ColumnLayout {
                 Layout.alignment: Qt.AlignTop
-                SettingsViewTitle {
-                    title: root.name
-                    subTitle: `${root.adapterCount} adapter${root.adapterCount === 1 ? "" : "s"} • ${root.activeDeviceCount} device${root.activeDeviceCount === 1 ? "" : "s"}${root.blockedDeviceCount > 0 ? ` • ${root.blockedDeviceCount} blocked` : ""} • Agent: ${root.bluetoothAgentReady ? "ready" : root.bluetoothAgentStatus}`
-                }
+                Layout.fillWidth: true
 
                 TextStyled {
                     text: "Adapters"
-                    font.pixelSize: Styles.textLg
+                    font.pointSize: Styles.textLg
                 }
 
                 EmptyState {
@@ -233,8 +226,8 @@ Rectangle {
 
             ColumnLayout {
                 id: rightPanel
-                Layout.fillHeight: true
-                Layout.preferredWidth: 100
+                Layout.fillWidth: true
+                Layout.alignment: Qt.AlignTop
                 SectionHeader {
                     title: "Devices"
                     subtitle: "Pair, trust, connect, block, or forget nearby devices"
@@ -264,7 +257,6 @@ Rectangle {
                 }
             }
         }
-    }
 
     component AdapterCard: Rectangle {
         id: adapterCard

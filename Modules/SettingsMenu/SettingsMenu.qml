@@ -3,14 +3,10 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
-
 import Quickshell
-
-import qs.Components
 import qs.Components.Plus
 import qs.Components.Styled
 import qs.Services
-import qs.Helpers
 import qs.Settings
 import qs.Modules.SettingsMenu.SettingsViews
 import qs.Modules.SettingsMenu.SettingsViews.Components
@@ -18,14 +14,18 @@ import qs.Modules.SettingsMenu.SettingsViews.Components
 FloatingWindowPlus {
     id: root
     color: Colors.surface
-    title: 'Settings'
+    title: "Settings"
     persistId: "settings-menu"
+    implicitWidth: 1000
+    implicitHeight: 720
+    // Settings is a regular window, not a dismiss-on-blur popup. Native dialogs
+    // must be able to take focus without destroying their owning page.
+    focusGrabEnabled: false
 
     PersistentProperties {
         id: persisted
         reloadableId: "settings-menu-state"
-
-        property int selectedTabIndex: 0
+        property string selectedPage: "appearance"
         property bool sideButtonsCollapsed: false
     }
 
@@ -33,249 +33,201 @@ FloatingWindowPlus {
 
     delegate: Rectangle {
         id: base
-        anchors.fill: parent
         color: Colors.surface
         focus: true
+        readonly property bool compactSidebar: persisted.sideButtonsCollapsed || width < Styles.marginLg * 26
 
-        Controls {
-            id: controls
-        }
-
-        property list<SettingsViewEntry> settingsViews: [
+        readonly property list<SettingsViewEntry> settingsViews: [
             SettingsViewEntry {
-                id: aboutSettingsViewEntry
-                name: Icons.info + ' About'
+                pageId: "appearance"; group: "Personalization"; icon: Icons.appearance; name: "Appearance"
                 view: Component {
-                    AboutSettingsView {
-                        name: aboutSettingsViewEntry.name
-                        anchors.fill: parent
-                    }
-                }
-            },
-
-            SettingsViewEntry {
-                id: bluetoothSettingsViewEntry
-                name: Icons.bluetooth + ' Bluetooth'
-                view: Component {
-                    BluetoothSettingsView {
-                        name: bluetoothSettingsViewEntry.name
-                        anchors.fill: parent
-                    }
+                    GeneralView { name: "Appearance"; description: "Typography and shape throughout the shell."; category: "appearance" }
                 }
             },
             SettingsViewEntry {
-                id: networkSettingsViewEntry
-                name: Icons.network + ' Network'
+                pageId: "themes"; group: "Personalization"; icon: Icons.colors; name: "Themes"
+                view: Component { ColorsSettingsView { name: "Themes" } }
+            },
+            SettingsViewEntry {
+                pageId: "wallpaper"; group: "Personalization"; icon: Icons.wallpaper; name: "Wallpaper"
+                view: Component { WallpaperSettingsView { name: "Wallpaper" } }
+            },
+            SettingsViewEntry {
+                pageId: "shell"; group: "Shell"; icon: Icons.appearance; name: "Bar & Launcher"
                 view: Component {
-                    NetworkSettingsView {
-                        name: networkSettingsViewEntry.name
-                        anchors.fill: parent
-                    }
+                    GeneralView { name: "Bar & Launcher"; description: "Placement, window labels, and the clock."; category: "shell" }
                 }
             },
             SettingsViewEntry {
-                id: appearanceSettingsViewEntry
-                name: Icons.appearance + ' Appearance'
+                pageId: "capture"; group: "Shell"; icon: Icons.misc; name: "Capture & Clipboard"
                 view: Component {
-                    GeneralView {
-                        name: appearanceSettingsViewEntry.name
-                        category: 'appearance'
-                    }
+                    GeneralView { name: "Capture & Clipboard"; description: "Clipboard history, screenshots, and annotation defaults."; category: "capture" }
                 }
             },
             SettingsViewEntry {
-                id: colorsSettingsViewEntry
-                name: Icons.colors + ' Colors'
+                pageId: "behavior"; group: "Shell"; icon: Icons.misc; name: "Behavior"
                 view: Component {
-                    ColorsSettingsView {
-                        name: colorsSettingsViewEntry.name
-                        anchors.fill: parent
-                    }
+                    GeneralView { name: "Behavior"; description: "Keyboard navigation and shell behavior."; category: "behavior" }
                 }
             },
             SettingsViewEntry {
-                id: pipewireSettingsViewEntry
-                name: Icons.audio + ' Audio'
+                pageId: "audio"; group: "System"; icon: Icons.audio; name: "Audio"
+                view: Component { PipewireSettingsView { name: "Audio" } }
+            },
+            SettingsViewEntry {
+                pageId: "displays"; group: "System"; icon: Icons.display; name: "Displays"
+                view: Component { DisplaySettingsView { name: "Displays" } }
+            },
+            SettingsViewEntry {
+                pageId: "network"; group: "System"; icon: Icons.network; name: "Network"
+                view: Component { NetworkSettingsView { name: "Network" } }
+            },
+            SettingsViewEntry {
+                pageId: "bluetooth"; group: "System"; icon: Icons.bluetooth; name: "Bluetooth"
+                view: Component { BluetoothSettingsView { name: "Bluetooth" } }
+            },
+            SettingsViewEntry {
+                pageId: "power"; group: "System"; icon: Icons.misc; name: "Power & Lock"
                 view: Component {
-                    PipewireSettingsView {
-                        name: pipewireSettingsViewEntry.name
-                        anchors.fill: parent
-                    }
+                    GeneralView { name: "Power & Lock"; description: "Idle locking and the delay before suspend."; category: "power" }
                 }
             },
             SettingsViewEntry {
-                id: displaySettingsViewEntry
-                name: Icons.display + ' Display'
-                view: Component {
-                    DisplaySettingsView {
-                        name: displaySettingsViewEntry.name
-                        anchors.fill: parent
-                    }
-                }
+                pageId: "shortcuts"; group: "Help"; icon: Icons.knowledge; name: "Keyboard Shortcuts"
+                view: Component { Cheatsheet { name: "Keyboard Shortcuts" } }
             },
             SettingsViewEntry {
-                id: wallpaperSettingsViewEntry
-                name: Icons.wallpaper + ' Wallpaper'
-                view: Component {
-                    WallpaperSettingsView {
-                        name: wallpaperSettingsViewEntry.name
-                        anchors.fill: parent
-                    }
-                }
-            },
-            SettingsViewEntry {
-                id: miscSettingsViewEntry
-                name: Icons.misc + ' Misc'
-                view: Component {
-                    GeneralView {
-                        name: miscSettingsViewEntry.name
-                        category: 'misc'
-                    }
-                }
-            },
-            SettingsViewEntry {
-                id: cheatsheetSettingsViewEntry
-                name: Icons.knowledge + ' Knowledge'
-                view: Component {
-                    Cheatsheet {
-                        name: cheatsheetSettingsViewEntry.name
-                        anchors.fill: parent
-                    }
-                }
+                pageId: "about"; group: "Help"; icon: Icons.info; name: "About"
+                view: Component { AboutSettingsView { name: "About" } }
             }
         ]
 
-        function selectTabByIndex(index) {
-            if (settingsViews.length === 0)
-                return;
-
-            if (index < 0 || index >= settingsViews.length)
-                index = 0;
-
-            persisted.selectedTabIndex = index;
-            settingModules.positionViewAtIndex(index, ListView.Contain);
+        readonly property int selectedIndex: {
+            const index = settingsViews.findIndex(entry => entry.pageId === persisted.selectedPage);
+            return Math.max(0, index);
         }
 
-        function tabIcon(name) {
-            var parts = name.split(' ');
-            return parts.length > 0 ? parts[0] : name;
+        function selectPage(index) {
+            const count = settingsViews.length;
+            const next = (index + count) % count;
+            persisted.selectedPage = settingsViews[next].pageId;
+            navigation.positionViewAtIndex(next, ListView.Contain);
         }
 
-        Keys.onPressed: event => {
-            if (controls.tabPressed(event) || controls.backtabPressed(event)) {
-                event.accepted = true;
-
-                var viewCount = settingsViews.length;
-                if (viewCount === 0)
-                    return;
-
-                var currentIndex = persisted.selectedTabIndex;
-                var nextIndex = controls.backtabPressed(event)
-                    ? (currentIndex - 1 + viewCount) % viewCount
-                    : (currentIndex + 1) % viewCount;
-                selectTabByIndex(nextIndex);
-            }
+        Shortcut {
+            sequence: "Ctrl+Tab"
+            onActivated: base.selectPage(base.selectedIndex + 1)
+        }
+        Shortcut {
+            sequence: "Ctrl+Shift+Tab"
+            onActivated: base.selectPage(base.selectedIndex - 1)
         }
 
         RowLayout {
-            id: mainLayout
             anchors.fill: parent
-
+            spacing: 0
 
             ColumnLayout {
-                id: sideButtons
                 Layout.fillHeight: true
+                Layout.fillWidth: false
+                Layout.minimumWidth: base.compactSidebar ? Styles.marginLg * 2 : Styles.marginLg * 8
+                Layout.preferredWidth: base.compactSidebar ? Styles.marginLg * 2 : Styles.marginLg * 8
+                Layout.maximumWidth: Layout.preferredWidth
                 Layout.margins: Styles.marginSm
-                Layout.maximumWidth: persisted.sideButtonsCollapsed ? minWidth : Styles.marginLg * 8
                 spacing: Styles.marginSm
 
-                property int minWidth: 40
-
                 ListView {
-                    id: settingModules
-                    Layout.fillHeight: true
+                    id: navigation
                     Layout.fillWidth: true
+                    Layout.fillHeight: true
                     clip: true
-                    spacing: Styles.marginSm
                     model: base.settingsViews
-                    delegate: ButtonStyled {
+                    spacing: Styles.marginXS
+                    ScrollBar.vertical: ScrollBar {}
+
+                    delegate: ColumnLayout {
+                        id: navigationEntry
                         required property int index
                         required property SettingsViewEntry modelData
-                        textMargin: 5
-                        textAlignment: persisted.sideButtonsCollapsed ? Text.AlignHCenter : Text.AlignLeft
                         width: ListView.view.width
-                        text: persisted.sideButtonsCollapsed ? base.tabIcon(modelData.name) : modelData.name
-                        isFocused: index === persisted.selectedTabIndex
-                        onClicked: base.selectTabByIndex(index)
+                        spacing: Styles.marginXS
+
+                        TextStyled {
+                            Layout.fillWidth: true
+                            Layout.topMargin: Styles.marginSm
+                            Layout.bottomMargin: Styles.marginXS
+                            visible: !base.compactSidebar && (navigationEntry.index === 0 || base.settingsViews[navigationEntry.index - 1].group !== navigationEntry.modelData.group)
+                            text: navigationEntry.modelData.group
+                            color: Colors.onSurfaceVariant
+                            font.pointSize: Styles.textSm
+                        }
+
+                        Button {
+                            id: navigationButton
+                            Layout.fillWidth: true
+                            implicitHeight: label.implicitHeight + Styles.marginSm
+                            hoverEnabled: true
+                            focusPolicy: Qt.StrongFocus
+                            Accessible.name: navigationEntry.modelData.name
+                            ToolTip.visible: hovered && base.compactSidebar
+                            ToolTip.text: navigationEntry.modelData.name
+                            background: Rectangle {
+                                radius: Styles.radiusSm
+                                color: navigationEntry.index === base.selectedIndex ? Colors.primaryContainer
+                                    : navigationButton.hovered || navigationButton.activeFocus ? Colors.background : "transparent"
+                            }
+                            contentItem: TextStyled {
+                                id: label
+                                text: navigationEntry.modelData.icon + (base.compactSidebar ? "" : "  " + navigationEntry.modelData.name)
+                                color: navigationEntry.index === base.selectedIndex ? Colors.onPrimaryContainer : Colors.onSurface
+                                horizontalAlignment: base.compactSidebar ? Text.AlignHCenter : Text.AlignLeft
+                            }
+                            onClicked: base.selectPage(navigationEntry.index)
+                        }
                     }
                 }
 
-                Rectangle {
-                    height: 2
-                    radius: Styles.radiusSm
+                SettingsButton {
                     Layout.fillWidth: true
-                    color: Colors.background
-                }
-
-                ButtonStyled {
-                    id: collapseButton
-                    Layout.preferredHeight: implicitHeight
-                    Layout.preferredWidth: sideButtons.minWidth
-                    text: persisted.sideButtonsCollapsed ? Icons.sidebarClosed : Icons.sidebarOpen
+                    visible: base.width >= Styles.marginLg * 26
+                    text: persisted.sideButtonsCollapsed ? Icons.sidebarClosed : Icons.sidebarOpen + "  Collapse sidebar"
+                    Accessible.name: persisted.sideButtonsCollapsed ? "Expand sidebar" : "Collapse sidebar"
                     onClicked: persisted.sideButtonsCollapsed = !persisted.sideButtonsCollapsed
                 }
-
             }
+
             Rectangle {
-                id: settingsModuleUi
                 Layout.fillHeight: true
-                color: Colors.surface
-                Layout.preferredWidth: 300
+                implicitWidth: 1
+                color: Colors.outlineVariant
+            }
+
+            Loader {
+                objectName: "settings-page-loader"
                 Layout.fillWidth: true
-                Repeater {
-                    model: base.settingsViews
-                    delegate: SettingsViewLoader {
-                        required property int index
-                        required property SettingsViewEntry modelData
-                        name: modelData.name
-                        sourceComponent: modelData.view
-                        visible: index === persisted.selectedTabIndex
-                    }
-                }
+                Layout.fillHeight: true
+                Layout.minimumWidth: 0
+                Layout.preferredWidth: Styles.marginLg * 20
+                sourceComponent: base.settingsViews[base.selectedIndex].view
             }
         }
-
-        Component.onCompleted: Qt.callLater(() => selectTabByIndex(persisted.selectedTabIndex))
     }
+
     component SettingsViewEntry: QtObject {
+        required property string pageId
+        required property string group
+        required property string icon
         required property string name
         required property Component view
     }
 
-    component SettingsViewLoader: Loader {
+    component GeneralView: SettingsPage {
         required property string name
-        anchors.fill: parent
-        active: visible
-        visible: false
-    }
-
-    component GeneralView: ScrollView {
-        id: view
-        required property string name
-        property alias category: genView.category
-        anchors.fill: parent
-        anchors.margins: Styles.marginSm
-        contentWidth: availableWidth
-        ColumnLayout {
-            anchors.fill: parent
-            SettingsViewTitle {
-                title: view.name
-            }
-            GeneratedView {
-                id: genView
-                Layout.fillHeight: true
-                Layout.fillWidth: true
-            }
+        property alias category: generated.category
+        title: name
+        GeneratedView {
+            id: generated
+            Layout.fillWidth: true
         }
     }
 }

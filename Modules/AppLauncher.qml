@@ -4,6 +4,7 @@ import Quickshell.Widgets
 import Quickshell.Hyprland
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Controls as QQC
 
 import qs.Settings
 import qs.Helpers
@@ -58,6 +59,8 @@ Loader {
             { category: "Utility", icon: Icons.categoryUtility }
         ]
         readonly property var availableCategoryDefinitions: categoryDefinitions.filter(definition => System.applicationCategories.includes(definition.category))
+        readonly property var categoryFilters: ["all"].concat(availableCategoryDefinitions.map(definition => definition.category))
+        readonly property var categoryFilterIcons: [Icons.infinity].concat(availableCategoryDefinitions.map(definition => definition.icon))
         anchors.bottom: !topBar && !center
         anchors.top: topBar && !center
         anchors.left: offset
@@ -110,7 +113,7 @@ Loader {
         }
 
         function cycleCategory(offset) {
-            var categories = ["all"].concat(availableCategoryDefinitions.map(definition => definition.category));
+            var categories = categoryFilters;
             var currentIndex = categories.indexOf(selectedCategory);
             selectCategory(categories[(currentIndex + offset + categories.length) % categories.length]);
         }
@@ -150,7 +153,7 @@ Loader {
                         anchors {
                             verticalCenter: parent.verticalCenter
                             left: parent.left
-                            right: clockBackground.left
+                            right: categoryFilter.left
                             margins: Styles.marginSm
                         }
                         onTextChanged: {
@@ -158,6 +161,64 @@ Loader {
                             appGridView.currentIndex = System.filteredApplications.length > 0 ? 0 : -1;
                         }
                         Keys.onPressed: event => root.gridNavigationController(event)
+                    }
+
+                    ComboBoxStyled {
+                        id: categoryFilter
+
+                        width: Styles.marginLg + Styles.marginSm
+                        height: textInput.height
+                        anchors.right: clockBackground.left
+                        anchors.rightMargin: Styles.marginSm
+                        anchors.verticalCenter: parent.verticalCenter
+
+                        model: root.categoryFilterIcons
+                        currentIndex: root.categoryFilters.indexOf(root.selectedCategory)
+                        Accessible.name: "Filter applications by category"
+                        hoverEnabled: true
+                        indicator: null
+                        QQC.ToolTip.visible: hovered
+                        QQC.ToolTip.text: root.selectedCategory === "all" ? "All applications" : root.selectedCategory
+
+                        contentItem: TextStyled {
+                            text: categoryFilter.displayText
+                            font.pointSize: Styles.textLg
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+
+                        delegate: QQC.ItemDelegate {
+                            id: categoryOption
+
+                            required property int index
+                            required property string modelData
+                            readonly property string categoryName: root.categoryFilters[index] === "all" ? "All applications" : root.categoryFilters[index]
+
+                            width: categoryFilter.width
+                            height: categoryFilter.delegateHeight
+                            highlighted: categoryFilter.highlightedIndex === index
+                            hoverEnabled: true
+                            Accessible.name: categoryName
+                            QQC.ToolTip.visible: hovered
+                            QQC.ToolTip.text: categoryName
+
+                            contentItem: TextStyled {
+                                text: categoryOption.modelData
+                                color: categoryOption.highlighted ? Colors.onPrimary : Colors.onBackground
+                                font.pointSize: Styles.textLg
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                            background: Rectangle {
+                                color: categoryOption.highlighted ? Colors.primary : "transparent"
+                                radius: Styles.radiusSm
+                            }
+                        }
+
+                        onActivated: {
+                            root.selectCategory(root.categoryFilters[currentIndex]);
+                            textInput.forceActiveFocus();
+                        }
                     }
 
                     Rectangle {
@@ -268,55 +329,6 @@ Loader {
                                     text: appLaunchButton.modelData.name
                                 }
                             }
-                        }
-                    }
-                }
-            }
-            Rectangle {
-                id: categoryRowBackground
-
-                Layout.alignment: Qt.AlignHCenter
-                Layout.preferredWidth: categoryRow.implicitWidth + Styles.marginSm
-                Layout.preferredHeight: Styles.marginLg + Styles.marginMd
-
-                color: Colors.surface
-                radius: Styles.radiusSm
-
-                RowLayout {
-                    id: categoryRow
-
-                    anchors.centerIn: parent
-                    spacing: Styles.marginXS
-
-                    ButtonStyled {
-                        Layout.preferredWidth: Styles.marginLg + Styles.marginSm
-                        Layout.preferredHeight: Styles.marginLg + Styles.marginSm
-
-                        text: Icons.infinity
-                        pointSize: Styles.textLg
-                        isFocused: root.selectedCategory === "all"
-                        defaultColor: isFocused ? Colors.primary : Colors.background
-                        textColor: isFocused ? Colors.onPrimary : Colors.onBackground
-                        Accessible.name: "All applications"
-                        onClicked: root.selectCategory("all")
-                    }
-
-                    Repeater {
-                        model: root.availableCategoryDefinitions
-
-                        delegate: ButtonStyled {
-                            required property var modelData
-
-                            Layout.preferredWidth: Styles.marginLg + Styles.marginSm
-                            Layout.preferredHeight: Styles.marginLg + Styles.marginSm
-
-                            text: modelData.icon
-                            pointSize: Styles.textLg
-                            isFocused: root.selectedCategory === modelData.category
-                            defaultColor: isFocused ? Colors.primary : Colors.background
-                            textColor: isFocused ? Colors.onPrimary : Colors.onBackground
-                            Accessible.name: modelData.category
-                            onClicked: root.selectCategory(modelData.category)
                         }
                     }
                 }

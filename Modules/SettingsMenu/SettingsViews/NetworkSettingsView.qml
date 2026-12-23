@@ -13,14 +13,16 @@ import qs.Components
 import qs.Components.Plus
 import qs.Components.Styled
 
-Rectangle {
+SettingsPage {
     id: root
 
     required property string name
 
-    color: "transparent"
+    title: name
+    description: "Manage network devices and Wi-Fi connections."
 
     property string manualStatus: ""
+    property bool manualExpanded: false
 
     function runNmcli(args) {
         Quickshell.execDetached(["nmcli"].concat(args));
@@ -133,19 +135,9 @@ Rectangle {
         return "󰤟";
     }
 
-    ScrollView {
-        anchors.fill: parent
-        anchors.margins: Styles.marginSm
-        contentWidth: availableWidth
-
         ColumnLayoutPlus {
-            anchors.top: parent.top
-            anchors.left: parent.left
-            anchors.right: parent.right
-
-            SettingsViewTitle {
-                title: root.name
-            }
+            Layout.fillWidth: true
+            spacing: Styles.marginMd
 
             Rectangle {
                 Layout.fillWidth: true
@@ -181,8 +173,14 @@ Rectangle {
                 }
             }
 
+            ButtonStyled {
+                text: root.manualExpanded ? "Hide manual Wi-Fi settings" : "Advanced: manual Wi-Fi"
+                onClicked: root.manualExpanded = !root.manualExpanded
+            }
+
             ColumnLayout {
                 Layout.fillWidth: true
+                visible: root.manualExpanded
 
                 TextStyled {
                     text: "Manual Wi-Fi Connection"
@@ -519,5 +517,4 @@ Rectangle {
                 }
             }
         }
-    }
 }
